@@ -106,12 +106,12 @@ class SphereViewer(QAbstractItemView):
         if not self._model:
             return
         for row in range(start, end + 1):
-            self._add_point_item(row)
+            self._add_point_item_at_row(row)
     
     def _on_rows_removed(self, parent, start, end):
         """Handle rows removed from model"""
         for row in range(start, end + 1):
-            self._remove_point_item(row)
+            self._remove_point_item_at_row(row)
     
     def _on_data_changed(self, topLeft, bottomRight, roles):
         """Handle data changed in model"""
@@ -127,15 +127,15 @@ class SphereViewer(QAbstractItemView):
             return
         
         # Clear existing point items
-        for item in self._point_items.values():
-            self._remove_point_item(item)
+        for row in self._point_items.keys():
+            self._remove_point_item_at_row(row)
         self._point_items.clear()
         
         # Add points from model
         for row in range(self._model.rowCount()):
-            self._add_point_item(row)
+            self._add_point_item_at_row(row)
     
-    def _add_point_item(self, row):
+    def _add_point_item_at_row(self, row):
         """Add a visual item for a point at the given row"""
         if not self._model:
             return
@@ -156,12 +156,12 @@ class SphereViewer(QAbstractItemView):
         
         self._glView.addItem(scatter)
         self._point_items[row] = scatter
-    
-    def _remove_point_item(self, row):
+        
+            
+    def _remove_point_item_at_row(self, row):
         """Remove the visual item for a point"""
-        if row in self._point_items:
-            self.removeItem(self._point_items[row])
-            del self._point_items[row]
+        if row in self._point_items.keys():
+            self._glView.removeItem(self._point_items[row])
     
 
 

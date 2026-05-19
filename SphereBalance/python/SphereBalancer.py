@@ -78,7 +78,7 @@ class SphereBalancer:
     def run(self):
         self._timer = QTimer()
         self._timer.timeout.connect(self.idle_run)
-        self._timer.start(0)  # Run as fast as possible
+        self._timer.start(200)
 
     def idle_run(self):
         if self._sphere_point_set is None:
@@ -86,6 +86,7 @@ class SphereBalancer:
         
         if not self.next():
             print("Balancing complete")
+            self._timer.stop()
             return
 
     def max_iterations(self):
@@ -136,7 +137,10 @@ class SphereBalancer:
 
         # Normal vector p_i x p_j
         p_i_j_normal = np.cross(p_i.position, p_j.position)
-        p_i_j_normal /= np.linalg.norm(p_i_j_normal)
+        norm = np.linalg.norm(p_i_j_normal)
+        if norm == 0:
+            return #points are already opposite each other
+        p_i_j_normal /= norm
         # print(f"normalized p_i_j_normal: {p_i_j_normal}")
 
         # The i and j displacement directions are perpindicular to the normal vector
