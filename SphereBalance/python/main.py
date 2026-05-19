@@ -33,15 +33,14 @@ def main():
     # print(balancer.to_json())
 
     balancer = SphereBalancer(balancer_config)
-
-    # while balancer.next():
-        # pass
+    balancer.setSpherePointSet(ds)
    
     """Run the viewer as a standalone application"""
     app = pg.mkQApp("Sphere Points")
     sv = SphereViewer()
     sv.setModel(ds)
     sv.setBalancer(balancer)
+    balancer.run()
 
     app.exec()
     

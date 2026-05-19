@@ -128,7 +128,7 @@ class SphereViewer(QAbstractItemView):
         
         # Clear existing point items
         for item in self._point_items.values():
-            self.removeItem(item)
+            self._remove_point_item(item)
         self._point_items.clear()
         
         # Add points from model

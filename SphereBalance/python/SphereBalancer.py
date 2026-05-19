@@ -1,6 +1,8 @@
 import json
 import math
 import numpy as np
+import pyqtgraph as pg
+from PyQt6.QtCore import Qt, QTimer
 
 from SpherePointSet import SpherePointSet
 
@@ -64,6 +66,7 @@ class SphereBalancer:
         self._config = SphereBalancerConfig() if config is None else config
         self._sphere_point_set = None
         self._position_displacements = None
+        self._timer = None
     
     def setSpherePointSet(self, sphere_point_set : SpherePointSet=None):
         self._sphere_point_set = sphere_point_set        
@@ -71,6 +74,19 @@ class SphereBalancer:
 
             # create scratch array of positions
             self._position_displacements = [np.zeros(3) for _ in range(self._sphere_point_set.num_data_points())]
+
+    def run(self):
+        self._timer = QTimer()
+        self._timer.timeout.connect(self.idle_run)
+        self._timer.start(0)  # Run as fast as possible
+
+    def idle_run(self):
+        if self._sphere_point_set is None:
+            return
+        
+        if not self.next():
+            print("Balancing complete")
+            return
 
     def max_iterations(self):
         return self._config.max_iterations()
@@ -81,31 +97,35 @@ class SphereBalancer:
     def next(self):
         # Implementation for the next balancing step
 
+        # Notify the model that we are about to change data
+        self._sphere_point_set.beginResetModel()
+
         # Initialize
         max_displacement = 0.0
         for i in range(len(self._position_displacements)):
             self._position_displacements[i].fill(0.0)
 
-        for i in range(self.sphere_point_set.num_data_points()-1):
-            for j in range(i+1, self.sphere_point_set.num_data_points()):
+        for i in range(self._sphere_point_set.num_data_points()-1):
+            for j in range(i+1, self._sphere_point_set.num_data_points()):
                 self.find_displacements_to_balance_pair(i, j)
 
         # Scale the displacements and apply to the positions and normalize back to the sphere
         scale = self._config.iteration_displacement_scale()
-        for i in range(self.sphere_point_set.num_data_points()):
+        for i in range(self._sphere_point_set.num_data_points()):
             displacement = self._position_displacements[i] * scale
-            max_displacement = max(self._max_displacement, np.linalg.norm(displacement))
-            self.sphere_point_set.get_data_point(i).position += displacement
+            max_displacement = max(max_displacement, np.linalg.norm(displacement))
+            self._sphere_point_set.get_data_point(i).position += displacement
 
             # Normalize the position back to the sphere
-            self.sphere_point_set.get_data_point(i).position /= np.linalg.norm(self.sphere_point_set.get_data_point(i).position)
-            print(f"new position for point {i}: {self.sphere_point_set.get_data_point(i).position}, ({self.sphere_point_set.get_data_point(i).name})")
+            self._sphere_point_set.get_data_point(i).position /= np.linalg.norm(self._sphere_point_set.get_data_point(i).position)
+            print(f"new position for point {i}: {self._sphere_point_set.get_data_point(i).position}, ({self._sphere_point_set.get_data_point(i).name})")
         
+        self._sphere_point_set.endResetModel()  # finished changing data, notify the model
         return max_displacement > self.tolerance() 
 
     def find_displacements_to_balance_pair(self, i, j):
-        p_i = self.sphere_point_set.get_data_point(i)
-        p_j = self.sphere_point_set.get_data_point(j)
+        p_i = self._sphere_point_set.get_data_point(i)
+        p_j = self._sphere_point_set.get_data_point(j)
 
         # Angle (arc length) between the points -> displacement arc length
         # fitness is ignored for now.  It could be used to scale the arc displacement differently for p_i and p_j
