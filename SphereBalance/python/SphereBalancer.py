@@ -11,8 +11,8 @@ class SphereBalancerConfig:
         self.dict = {
             "balance_method": "equalize_fitness",
             "max_iterations": 100,
-            "tolerance": 1e-5,
-            "iteration_displacement_scale": 0.1
+            "tolerance": 1e-3,
+            "iteration_displacement_scale": 0.1,
         }
 
     def max_iterations(self):
@@ -64,8 +64,8 @@ class SphereBalancerConfig:
 class SphereBalancer:
     def __init__(self, config : SphereBalancerConfig=None):
         self._config = SphereBalancerConfig() if config is None else config
-        self._sphere_point_set = None
-        self._position_displacements = None
+        self._sphere_point_set = None   # The SpherePointSet we are balancing
+        self._point_displacement_sum = None # Accumulate displacements for each point
         self._timer = None
     
     def setSpherePointSet(self, sphere_point_set : SpherePointSet=None):
@@ -73,7 +73,7 @@ class SphereBalancer:
         if self._sphere_point_set is not None:
 
             # create scratch array of positions
-            self._position_displacements = [np.zeros(3) for _ in range(self._sphere_point_set.num_data_points())]
+            self._point_displacement_sum = [np.zeros(3) for _ in range(self._sphere_point_set.num_data_points())]
 
     def run(self):
         self._timer = QTimer()
@@ -103,8 +103,8 @@ class SphereBalancer:
 
         # Initialize
         max_displacement = 0.0
-        for i in range(len(self._position_displacements)):
-            self._position_displacements[i].fill(0.0)
+        for i in range(len(self._point_displacement_sum)):
+            self._point_displacement_sum[i].fill(0.0)
 
         for i in range(self._sphere_point_set.num_data_points()-1):
             for j in range(i+1, self._sphere_point_set.num_data_points()):
@@ -113,7 +113,7 @@ class SphereBalancer:
         # Scale the displacements and apply to the positions and normalize back to the sphere
         scale = self._config.iteration_displacement_scale()
         for i in range(self._sphere_point_set.num_data_points()):
-            displacement = self._position_displacements[i] * scale
+            displacement = self._point_displacement_sum[i] * scale
             max_displacement = max(max_displacement, np.linalg.norm(displacement))
             self._sphere_point_set.get_data_point(i).position += displacement
 
@@ -157,8 +157,8 @@ class SphereBalancer:
         # print(f"p_j_displacement: {p_j_displacement}")
 
         # Accumulate the pairwise displacements
-        self._position_displacements[i] += p_i_displacement
-        self._position_displacements[j] += p_j_displacement
+        self._point_displacement_sum[i] += p_i_displacement
+        self._point_displacement_sum[j] += p_j_displacement
         
 
         # # Interesting.  The following was auto-suggested.  

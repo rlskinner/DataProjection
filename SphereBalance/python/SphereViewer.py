@@ -17,18 +17,23 @@ class SphereViewer(QAbstractItemView):
         self._point_items = {}  # Maps model indices to GLScatterPlotItem
         
         self._balancer = None
+
+        # Widget hierarchy
+        #   GLViewWidget
+        #       [] GLScatterPlotItem (per point)
+        #       GLAxisItem
+        #       SphereWireframeItem
+        #       
    
         self._glView = pgl.GLViewWidget(rotationMethod='euler')
         self._glView.setCameraPosition(distance=3.0)
         self._glView.show()        
 
         # Add coordinate axis
-        axis = pgl.GLAxisItem()
-        self._glView.addItem(axis)
+        self._glView.addItem(pgl.GLAxisItem())
         
         # Add sphere wireframe
-        self._wireframe = SphereWireframeItem()
-        self._glView.addItem(self._wireframe)
+        self._glView.addItem(SphereWireframeItem())
         
         if model:
             self.setModel(model)
@@ -222,7 +227,7 @@ class SphereWireframeItem(pgl.GLGraphicsItem.GLGraphicsItem):
             ogl.glMaterialfv(ogl.GL_BACK, ogl.GL_AMBIENT_AND_DIFFUSE, [1.0, 0.0, 0.0, 1.0])
             ogl.glMaterialfv(ogl.GL_FRONT, ogl.GL_AMBIENT_AND_DIFFUSE, [0.0, 1.0, 1.0, 1.0])
         else:
-            ogl.glColor3f(0.0, 1.0, 1.0)  # cyan color
+            ogl.glColor3f(0.0, 0.5, 0.5)  # cyan color
 
         # Draw the lines
         for iLine in range(len(self._sphereLines)):
@@ -233,6 +238,33 @@ class SphereWireframeItem(pgl.GLGraphicsItem.GLGraphicsItem):
                     ogl.glNormal3f(*v)
                 ogl.glVertex3f(*v)
             ogl.glEnd()
+       
+        self.update()
+
+
+    
+class LineTrailItem(pgl.GLGraphicsItem.GLGraphicsItem):
+    """ A trail of positions """
+    def __init__(self, 
+                 color=(0, 1, 0)):
+        super().__init__()
+
+        self._positions = []
+
+    def paint(self):
+        # Old OpenGL code is deprecated!
+        ogl.glMatrixMode(ogl.GL_MODELVIEW)
+        ogl.glLoadMatrixf(self.modelViewMatrix().data())
+        ogl.glMatrixMode(ogl.GL_PROJECTION)
+        ogl.glLoadMatrixf(self.projectionMatrix().data())
+
+        ogl.glColor3f(*color)
+        
+        # Draw the path
+        ogl.glBegin(ogl.GL_LINE_STRIP)
+        for position in self._positions:
+            ogl.glVertex3f(*position)
+        ogl.glEnd()
        
         self.update()
 

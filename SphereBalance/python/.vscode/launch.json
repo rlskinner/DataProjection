@@ -7,7 +7,7 @@
       "request": "launch",
       "program": "${workspaceFolder}/main.py",
       "console": "integratedTerminal",
-      "args": ["Data/8pts-0.json"],
+      "args": ["Data/9pts-0.json"],
       "justMyCode": false
     }
   ]
