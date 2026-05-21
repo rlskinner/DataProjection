@@ -5,7 +5,7 @@ import OpenGL.GL as ogl
 from PyQt6.QtWidgets import QAbstractItemView, QWidget
 from PyQt6.QtCore import QModelIndex, Qt, QRect, QPoint
 
-from SpherePointSet import SpherePointSet
+from SpherePointSet import SpherePointSet, SpherePointSetHistoryModel
 
 
 class SphereViewer(QAbstractItemView):
@@ -34,12 +34,17 @@ class SphereViewer(QAbstractItemView):
         
         # Add sphere wireframe
         self._glView.addItem(SphereWireframeItem())
+
+        # Add point history visualizer
+        self._point_history_item = PointHistoryItem()
+        self._glView.addItem(self._point_history_item)
         
         if model:
             self.setModel(model)
     
     def setBalancer(self, balancer):
         self._balancer = balancer
+        self._point_history_item.set_position_history(balancer.get_position_history())
         
     # QAbstractItemView required methods
     def setModel(self, model):
@@ -243,13 +248,18 @@ class SphereWireframeItem(pgl.GLGraphicsItem.GLGraphicsItem):
 
 
     
-class LineTrailItem(pgl.GLGraphicsItem.GLGraphicsItem):
-    """ A trail of positions """
-    def __init__(self, 
-                 color=(0, 1, 0)):
+class PointHistoryItem(pgl.GLGraphicsItem.GLGraphicsItem):
+    """ Visualize position history"""
+    def __init__(self,
+                 position_history: SpherePointSetHistoryModel|None=None,
+                 color=(1, 1, 1)):
         super().__init__()
 
-        self._positions = []
+        self._position_history = position_history
+        self._color = color
+
+    def set_position_history(self, position_history: SpherePointSetHistoryModel):
+        self._position_history = position_history
 
     def paint(self):
         # Old OpenGL code is deprecated!
@@ -258,14 +268,21 @@ class LineTrailItem(pgl.GLGraphicsItem.GLGraphicsItem):
         ogl.glMatrixMode(ogl.GL_PROJECTION)
         ogl.glLoadMatrixf(self.projectionMatrix().data())
 
-        ogl.glColor3f(*color)
-        
-        # Draw the path
-        ogl.glBegin(ogl.GL_LINE_STRIP)
-        for position in self._positions:
-            ogl.glVertex3f(*position)
-        ogl.glEnd()
-       
+        ogl.glColor3f(*self._color)
+
+        if self._position_history is not None and self._position_history.num_point_sets() > 0:
+            num_points = self._position_history.get_point_set(0).num_data_points()
+
+            # Iterate through each point index in the data set
+            for iPoint in range(num_points):
+                # Draw a line for this index's point through each set in the history
+                ogl.glBegin(ogl.GL_LINE_STRIP)
+                for iSet in range(self._position_history.num_point_sets()):
+                    sphere_point_set = self._position_history.get_point_set(iSet)
+                    sphere_point = sphere_point_set.get_data_point(iPoint)
+                    ogl.glVertex3f(*sphere_point.position)
+                ogl.glEnd()
+                
         self.update()
 
 

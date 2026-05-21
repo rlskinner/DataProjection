@@ -1,10 +1,11 @@
+import copy
 import json
 import math
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import Qt, QTimer
 
-from SpherePointSet import SpherePointSet
+from SpherePointSet import SpherePointSet, SpherePointSetHistoryModel
 
 class SphereBalancerConfig:
     def __init__(self):
@@ -65,16 +66,23 @@ class SphereBalancer:
     def __init__(self, config : SphereBalancerConfig=None):
         self._config = SphereBalancerConfig() if config is None else config
         self._sphere_point_set = None   # The SpherePointSet we are balancing
-        self._point_displacement_sum = None # Accumulate displacements for each point
+        self._sphere_point_history = None  # History of point position
+        self._sum_point_displacements = None # Accumulate displacements for each point
         self._timer = None
     
     def setSpherePointSet(self, sphere_point_set : SpherePointSet=None):
-        self._sphere_point_set = sphere_point_set        
+        self._sphere_point_set = sphere_point_set  
+        self._sphere_point_history = SpherePointSetHistoryModel()
         if self._sphere_point_set is not None:
-
             # create scratch array of positions
-            self._point_displacement_sum = [np.zeros(3) for _ in range(self._sphere_point_set.num_data_points())]
+            self._sum_point_displacements = [np.zeros(3) for _ in range(self._sphere_point_set.num_data_points())]
 
+    def get_sphere_point_set(self):
+        return self._sphere_point_set
+
+    def get_position_history(self):
+        return self._sphere_point_history
+    
     def run(self):
         self._timer = QTimer()
         self._timer.timeout.connect(self.idle_run)
@@ -96,15 +104,18 @@ class SphereBalancer:
         return self._config.tolerance()
     
     def next(self):
-        # Implementation for the next balancing step
+        # Perform the next balancing step
+
+        # Save a copy of the current point positions to the history
+        self._sphere_point_history.append_point_set(self._sphere_point_set.Clone())
 
         # Notify the model that we are about to change data
         self._sphere_point_set.beginResetModel()
 
         # Initialize
         max_displacement = 0.0
-        for i in range(len(self._point_displacement_sum)):
-            self._point_displacement_sum[i].fill(0.0)
+        for i in range(len(self._sum_point_displacements)):
+            self._sum_point_displacements[i].fill(0.0)
 
         for i in range(self._sphere_point_set.num_data_points()-1):
             for j in range(i+1, self._sphere_point_set.num_data_points()):
@@ -113,7 +124,7 @@ class SphereBalancer:
         # Scale the displacements and apply to the positions and normalize back to the sphere
         scale = self._config.iteration_displacement_scale()
         for i in range(self._sphere_point_set.num_data_points()):
-            displacement = self._point_displacement_sum[i] * scale
+            displacement = self._sum_point_displacements[i] * scale
             max_displacement = max(max_displacement, np.linalg.norm(displacement))
             self._sphere_point_set.get_data_point(i).position += displacement
 
@@ -122,6 +133,7 @@ class SphereBalancer:
             print(f"new position for point {i}: {self._sphere_point_set.get_data_point(i).position}, ({self._sphere_point_set.get_data_point(i).name})")
         
         self._sphere_point_set.endResetModel()  # finished changing data, notify the model
+        print(f"max displacement: {max_displacement}")
         return max_displacement > self.tolerance() 
 
     def find_displacements_to_balance_pair(self, i, j):
@@ -157,8 +169,8 @@ class SphereBalancer:
         # print(f"p_j_displacement: {p_j_displacement}")
 
         # Accumulate the pairwise displacements
-        self._point_displacement_sum[i] += p_i_displacement
-        self._point_displacement_sum[j] += p_j_displacement
+        self._sum_point_displacements[i] += p_i_displacement
+        self._sum_point_displacements[j] += p_j_displacement
         
 
         # # Interesting.  The following was auto-suggested.  

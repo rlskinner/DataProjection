@@ -14,6 +14,10 @@ class SpherePointSet(QtCore.QAbstractItemModel):
         for point in points:
             self._add_data_point(point)
 
+    def Clone(self):
+        cloned_points = [point.Clone() for point in self.sphere_points]
+        return SpherePointSet(cloned_points)
+
     # Internal method to add a data point, checks for duplicates
     def _add_data_point(self, data_point):
         if not isinstance(data_point, SpherePoint):
@@ -150,4 +154,44 @@ class SpherePointSet(QtCore.QAbstractItemModel):
         points = [SpherePoint.from_dict(point_data) for point_data in data["sphere_points"]]
         return SpherePointSet(points)       
         
+
+class SpherePointSetHistoryModel(QtCore.QAbstractTableModel):
+    """A model to track the history of a SpherePointSet over iterations"""
+    def __init__(self):
+        super().__init__()
+        self._point_set_history = []  # List of SpherePointSet instances
+
+    def num_point_sets(self):
+        return len(self._point_set_history)
     
+    def get_point_set(self, index):
+        if 0 <= index < len(self._point_set_history):
+            return self._point_set_history[index]
+        else:
+            raise IndexError("Index out of bounds")
+
+    def append_point_set(self, point_set):
+        """Append a new SpherePointSet to the history with proper signal emission"""
+        if not isinstance(point_set, SpherePointSet):
+            raise TypeError("point_set must be an instance of SpherePointSet")
+        
+        row = len(self._point_set_history)
+        self.beginInsertRows(QtCore.QModelIndex(), row, row)
+        self._point_set_history.append(point_set)
+        self.endInsertRows()
+
+    def rowCount(self, parent=QtCore.QModelIndex()):
+        return len(self._point_set_history)
+    
+    def columnCount(self, parent=QtCore.QModelIndex()):
+        return 1  # One column for the SpherePointSet at each iteration
+    
+    def data(self, index, role=QtCore.Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or index.row() >= len(self._point_set_history):
+            return None
+        
+        if role == QtCore.Qt.DisplayRole:
+            point_set = self._point_set_history[index.row()]
+            return f"Iteration {index.row()}: {len(point_set.sphere_points)} points"
+        
+        return None

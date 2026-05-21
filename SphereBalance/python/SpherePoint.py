@@ -16,6 +16,9 @@ class SpherePoint:
         self.fitness = float(fitness)
         self.name = name  # Optional name for the point
 
+    def Clone(self):
+        return SpherePoint(np.copy(self.position), self.fitness, self.name)
+    
     def __repr__(self):
         return f"SpherePoint(position={self.position}, fitness={self.fitness}, name={self.name})"
 
