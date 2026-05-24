@@ -1,0 +1,27 @@
+{
+  "sphere_points": [
+    { "name": "X", "position": [ 1.0, 0.0, 0.0 ], "fitness": 1.0 },
+    { "name": "Y", "position": [ 0.0, 1.0, 0.0 ], "fitness": 1.0 },
+    { "name": "Z", "position": [ 0.0, 0.0, 1.0 ], "fitness": 1.0 },
+
+    { "name": "A", "position": [ 0.1, 0.8, 0.0 ], "fitness": 1.0 },
+    { "name": "B", "position": [ 0.3, 0.6, 0.0 ], "fitness": 1.0 },
+    { "name": "C", "position": [ 0.4, 0.5, 0.0 ], "fitness": 1.0 },
+    { "name": "D", "position": [ 0.5, 0.4, 0.0 ], "fitness": 1.0 },
+    { "name": "E", "position": [ 0.6, 0.3, 0.0 ], "fitness": 1.0 },
+    { "name": "F", "position": [ 0.8, 0.1, 0.0 ], "fitness": 1.0 },
+
+    { "name": "G", "position": [ 0.1, 0.0, 0.8 ], "fitness": 1.0 },
+    { "name": "H", "position": [ 0.3, 0.0, 0.6 ], "fitness": 1.0 },
+    { "name": "I", "position": [ 0.4, 0.0, 0.5 ], "fitness": 1.0 },
+    { "name": "J", "position": [ 0.5, 0.0, 0.4 ], "fitness": 1.0 },
+    { "name": "K", "position": [ 0.6, 0.0, 0.3 ], "fitness": 1.0 },
+    { "name": "L", "position": [ 0.8, 0.0, 0.1 ], "fitness": 1.0 },
+
+    { "name": "M", "position": [ 0.0, 0.1, 0.7 ], "fitness": 1.0 },
+    { "name": "N", "position": [ 0.0, 0.3, 0.6 ], "fitness": 1.0 },
+    { "name": "O", "position": [ 0.0, 0.4, 0.4 ], "fitness": 1.0 },
+    { "name": "P", "position": [ 0.0, 0.6, 0.3 ], "fitness": 1.0 },
+    { "name": "Q", "position": [ 0.0, 0.7, 0.1 ], "fitness": 1.0 }
+  ]
+}

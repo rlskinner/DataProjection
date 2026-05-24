@@ -23,9 +23,8 @@ class SphereViewer(QAbstractItemView):
         #       [] GLScatterPlotItem (per point)
         #       GLAxisItem
         #       SphereWireframeItem
-        #       
    
-        self._glView = pgl.GLViewWidget(rotationMethod='euler')
+        self._glView = pgl.GLViewWidget(parent=parent, rotationMethod='euler')
         self._glView.setCameraPosition(distance=3.0)
         self._glView.show()        
 

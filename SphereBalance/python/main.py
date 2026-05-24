@@ -3,6 +3,9 @@ import numpy as np
 import json
 import pyqtgraph as pg
 
+from PyQt6.QtWidgets import QMainWindow, QWidget, QPushButton, QHBoxLayout, QVBoxLayout
+
+from ProcessController import ProcessController
 from SpherePoint import SpherePoint
 from SpherePointSet import SpherePointSet
 from SphereBalancer import SphereBalancer, SphereBalancerConfig
@@ -37,11 +40,27 @@ def main():
    
     """Run the viewer as a standalone application"""
     app = pg.mkQApp("Sphere Points")
-    sv = SphereViewer()
+
+    # Create a vertical layout to hold the viewer and controller
+    mainwindow = QMainWindow()
+    mainwindow.setCentralWidget(QWidget())
+
+    sv = SphereViewer(mainwindow.centralWidget())
     sv.setModel(ds)
     sv.setBalancer(balancer)
-    balancer.run()
 
+    pc = ProcessController(mainwindow.centralWidget())
+    pc.show()
+
+    layout = QVBoxLayout()
+    layout.addWidget(pc)
+    layout.addWidget(sv)
+    mainwindow.setLayout(layout)
+
+    mainwindow.show()
+
+    balancer.run()
+   
     app.exec()
     
 if __name__ == "__main__":
