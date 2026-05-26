@@ -268,7 +268,7 @@ class PointHistoryItem(pgl.GLGraphicsItem.GLGraphicsItem):
         ogl.glMatrixMode(ogl.GL_PROJECTION)
         ogl.glLoadMatrixf(self.projectionMatrix().data())
 
-        ogl.glColor3f(*self._color)
+        ogl.glLineWidth(2.0)
 
         if self._position_history is not None and self._position_history.num_point_sets() > 0:
             num_points = self._position_history.get_point_set(0).num_data_points()
@@ -278,6 +278,12 @@ class PointHistoryItem(pgl.GLGraphicsItem.GLGraphicsItem):
                 # Draw a line for this index's point through each set in the history
                 ogl.glBegin(ogl.GL_LINE_STRIP)
                 for iSet in range(self._position_history.num_point_sets()):
+                    # Fade color from 50% to 100% as we go through the history
+                    color_scale = 0.5 + 0.5 * (iSet / self._position_history.num_point_sets())
+                    if color_scale > 1.0:
+                        color_scale = 1.0
+                    ogl.glColor3fv([c * color_scale for c in self._color])
+
                     sphere_point_set = self._position_history.get_point_set(iSet)
                     sphere_point = sphere_point_set.get_data_point(iPoint)
                     ogl.glVertex3f(*sphere_point.position)
