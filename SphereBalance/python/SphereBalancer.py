@@ -7,25 +7,32 @@ from PyQt6.QtCore import Qt, QTimer
 
 from SpherePointSet import SpherePointSet, SpherePointSetHistoryModel
 
+# XXX Could I replace SphereBalancerConfig with kwargs?  
+# It would be more flexible, but less self-documenting and less easily serializable to JSON.  
 class SphereBalancerConfig:
     def __init__(self):
         self.dict = {
-            "balance_method": "equalize_fitness",
-            "max_iterations": 100,
-            "tolerance": 1e-3,
+            "balance_method":               "equalize_fitness",
+            "max_iterations":               100,
+            "min_displacement_termination": 1e-3,
+            "max_displacement":             0.001,
+            "max_displacement_per_step":    0.05,
             "iteration_displacement_scale": 0.1,
         }
 
-    def max_iterations(self):
+    def balance_method(self) -> str:
         return self.dict.get("balance_method")
     
-    def max_iterations(self):
+    def max_iterations(self) -> int:
         return self.dict.get("max_iterations")
     
-    def tolerance(self):
-        return self.dict.get("tolerance")
+    def min_displacement_termination(self) -> float:
+        return self.dict.get("min_displacement_termination")
+
+    def max_displacement_per_step(self) -> float:
+        return self.dict.get("max_displacement_per_step")
     
-    def iteration_displacement_scale(self):
+    def iteration_displacement_scale(self) -> float:
         return self.dict.get("iteration_displacement_scale")
 
     # JSON serialization method
@@ -100,10 +107,10 @@ class SphereBalancer:
     def max_iterations(self):
         return self._config.max_iterations()
     
-    def tolerance(self):
-        return self._config.tolerance()
+    def min_displacement_termination(self) -> float:
+        return self._config.min_displacement_termination()
     
-    def next(self):
+    def next(self) -> bool:
         # Perform the next balancing step
 
         # Save a copy of the current point positions to the history
@@ -113,7 +120,6 @@ class SphereBalancer:
         self._sphere_point_set.beginResetModel()
 
         # Initialize
-        max_displacement = 0.0
         for i in range(len(self._sum_point_displacements)):
             self._sum_point_displacements[i].fill(0.0)
 
@@ -121,20 +127,26 @@ class SphereBalancer:
             for j in range(i+1, self._sphere_point_set.num_data_points()):
                 self.find_displacements_to_balance_pair(i, j)
 
-        # Scale the displacements and apply to the positions and normalize back to the sphere
-        scale = self._config.iteration_displacement_scale()
+        # Find the maximum displacement and compute a scale to meet the restrictions
+        max_displacement = 0.0
+        scale = self._config.iteration_displacement_scale() # default scale per iteration
         for i in range(self._sphere_point_set.num_data_points()):
             displacement = self._sum_point_displacements[i] * scale
-            max_displacement = max(max_displacement, np.linalg.norm(displacement))
-            self._sphere_point_set.get_data_point(i).position += displacement
+            max_displacement = max(max_displacement, np.linalg.norm(displacement))  
 
-            # Normalize the position back to the sphere
+        # If the maximum displacement exceeds the configured maximum, scale down all displacements to meet the max
+        if max_displacement > self._config.max_displacement_per_step():
+            scale = scale * self._config.max_displacement_per_step() / max_displacement
+
+        # Add the scaled displacements and apply to the positions and normalize back to the sphere
+        for i in range(self._sphere_point_set.num_data_points()):
+            self._sphere_point_set.get_data_point(i).position += scale*self._sum_point_displacements[i]
             self._sphere_point_set.get_data_point(i).position /= np.linalg.norm(self._sphere_point_set.get_data_point(i).position)
             print(f"new position for point {i}: {self._sphere_point_set.get_data_point(i).position}, ({self._sphere_point_set.get_data_point(i).name})")
         
         self._sphere_point_set.endResetModel()  # finished changing data, notify the model
         print(f"max displacement: {max_displacement}")
-        return max_displacement > self.tolerance() 
+        return max_displacement > self.min_displacement_termination() 
 
     def find_displacements_to_balance_pair(self, i, j):
         p_i = self._sphere_point_set.get_data_point(i)

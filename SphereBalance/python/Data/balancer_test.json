@@ -1,5 +1,5 @@
 {
   "balance_method": "bogus",
   "max_iterations": 42,
-  "tolerance": 1e-04
+  "min_displacement_termination": 1e-04
 }
