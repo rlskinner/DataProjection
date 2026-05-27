@@ -4,8 +4,20 @@ import pyqtgraph.opengl as pgl
 import OpenGL.GL as ogl
 from PyQt6.QtWidgets import QAbstractItemView, QWidget
 from PyQt6.QtCore import QModelIndex, Qt, QRect, QPoint
+from PyQt6.QtGui import QVector3D
+from scipy.spatial import SphericalVoronoi, geometric_slerp
 
 from SpherePointSet import SpherePointSet, SpherePointSetHistoryModel
+
+@staticmethod
+def Latitude_Longitude_to_XYZ(latitude, longitude):
+    lat = np.radians(latitude)
+    lon = np.radians(longitude)
+    x = np.cos(lon) * np.sin(lat)
+    y = np.sin(lon) * np.sin(lat)
+    z = np.cos(lat)
+    return x,y,z
+
 
 
 class SphereViewer(QAbstractItemView):
@@ -30,14 +42,19 @@ class SphereViewer(QAbstractItemView):
         self._glView.show()        
 
         # Add coordinate axis
-        self._glView.addItem(pgl.GLAxisItem())
+        self._glView.addItem(pgl.GLAxisItem(size=QVector3D(1.5, 1.5, 1.5)))
         
-        # Add sphere wireframe
+        # Add sphere graphics
         self._glView.addItem(SphereWireframeItem())
+        self._glView.addItem(SolidSphereItem())
 
         # Add point history visualizer
         self._point_history_item = PointHistoryItem()
         self._glView.addItem(self._point_history_item)
+        
+        # Add Voronoi diagram visualizer
+        self._voronoi_item = SphereVoronoiItem()
+        self._glView.addItem(self._voronoi_item)
         
         if model:
             self.setModel(model)
@@ -45,6 +62,7 @@ class SphereViewer(QAbstractItemView):
     def setBalancer(self, balancer):
         self._balancer = balancer
         self._point_history_item.set_position_history(balancer.get_position_history())
+        self._voronoi_item.set_point_data_set(balancer.get_sphere_point_set())
         
     # QAbstractItemView required methods
     def setModel(self, model):
@@ -191,7 +209,7 @@ class SphereWireframeItem(pgl.GLGraphicsItem.GLGraphicsItem):
         for longitude in range(0, 360, longitude_degree_increment):
             self._sphereLines.append([])
             for latitude in range(0, 181, arc_degree_increment):
-                x, y, z = self.Latitude_Longitude_to_XYZ(latitude, longitude)
+                x, y, z = Latitude_Longitude_to_XYZ(latitude, longitude)
                 self._sphereLines[sphere_line].append([x, y, z])
             sphere_line += 1
         
@@ -199,7 +217,7 @@ class SphereWireframeItem(pgl.GLGraphicsItem.GLGraphicsItem):
         for latitude in range(latitude_degree_increment, 180, latitude_degree_increment):
             self._sphereLines.append([])
             for longitude in range(0, 360, arc_degree_increment):
-                x, y, z = self.Latitude_Longitude_to_XYZ(latitude, longitude)
+                x, y, z = Latitude_Longitude_to_XYZ(latitude, longitude)
                 self._sphereLines[sphere_line].append([x, y, z])
 
             # duplicate the first point to close the Latitude loop
@@ -207,13 +225,6 @@ class SphereWireframeItem(pgl.GLGraphicsItem.GLGraphicsItem):
             sphere_line += 1
             
 
-    def Latitude_Longitude_to_XYZ(self, latitude, longitude):
-        lat = np.radians(latitude)
-        lon = np.radians(longitude)
-        x = np.cos(lon) * np.sin(lat)
-        y = np.sin(lon) * np.sin(lat)
-        z = np.cos(lat)
-        return x,y,z
 
 
                 # print(f"Vertex ({i}, {j}): {self.sphereMesh[i, j]}")
@@ -243,7 +254,84 @@ class SphereWireframeItem(pgl.GLGraphicsItem.GLGraphicsItem):
                     ogl.glNormal3f(*v)
                 ogl.glVertex3f(*v)
             ogl.glEnd()
-       
+
+        ogl.glFlush()       
+        self.update()
+
+
+    
+class SolidSphereItem(pgl.GLGraphicsItem.GLGraphicsItem):
+    def __init__(self, 
+                 parentItem: 'pgl.GLGraphicsItem.GLGraphicsItem' = None,
+                 latitude_degree_increment=5,
+                 longitude_degree_increment=5):
+        super().__init__()
+        
+        # make the Sphere's radius slightly smaller than 1.0 to avoid z-fighting with the points on the surface
+        self._radius = 0.99
+        
+        # Compute sphere mesh vertices and triangles
+        self._vertices = []
+        self._triangles = []
+        
+        # Create mesh grid of vertices
+        latitudes = range(0, 181, latitude_degree_increment)
+        longitudes = range(0, 360, longitude_degree_increment)
+        
+        # Store vertices in a 2D grid for easy indexing
+        vertex_grid = {}
+        vertex_index = 0
+        
+        for lat in latitudes:
+            for lon in longitudes:
+                x, y, z = Latitude_Longitude_to_XYZ(lat, lon)
+                x *= self._radius
+                y *= self._radius
+                z *= self._radius
+                self._vertices.append([x, y, z])
+                vertex_grid[(lat, lon)] = vertex_index
+                vertex_index += 1
+        
+        # Create triangles connecting adjacent vertices
+        lat_list = list(latitudes)
+        lon_list = list(longitudes)
+        
+        for i in range(len(lat_list) - 1):
+            for j in range(len(lon_list)):
+                lat1 = lat_list[i]
+                lat2 = lat_list[i + 1]
+                lon1 = lon_list[j]
+                lon2 = lon_list[(j + 1) % len(lon_list)]  # Wrap around at 360 degrees
+                
+                # Get vertex indices
+                v1 = vertex_grid[(lat1, lon1)]
+                v2 = vertex_grid[(lat1, lon2)]
+                v3 = vertex_grid[(lat2, lon1)]
+                v4 = vertex_grid[(lat2, lon2)]
+                
+                # Create two triangles for this quad
+                self._triangles.append([v1, v2, v3])
+                self._triangles.append([v2, v4, v3])
+
+
+    def paint(self):
+        # Old OpenGL code is deprecated!
+        ogl.glMatrixMode(ogl.GL_MODELVIEW)
+        ogl.glLoadMatrixf(self.modelViewMatrix().data())
+        ogl.glMatrixMode(ogl.GL_PROJECTION)
+        ogl.glLoadMatrixf(self.projectionMatrix().data())
+        
+        ogl.glColor3f(0.3, 0.3, 0.3)  # Dark gray color
+        
+        # Draw triangles
+        ogl.glBegin(ogl.GL_TRIANGLES)
+        for triangle in self._triangles:
+            for vertex_idx in triangle:
+                v = self._vertices[vertex_idx]
+                ogl.glVertex3f(*v)
+        ogl.glEnd()
+
+        ogl.glFlush()       
         self.update()
 
 
@@ -268,7 +356,7 @@ class PointHistoryItem(pgl.GLGraphicsItem.GLGraphicsItem):
         ogl.glMatrixMode(ogl.GL_PROJECTION)
         ogl.glLoadMatrixf(self.projectionMatrix().data())
 
-        ogl.glLineWidth(2.0)
+        ogl.glLineWidth(3.0)
 
         if self._position_history is not None and self._position_history.num_point_sets() > 0:
             num_points = self._position_history.get_point_set(0).num_data_points()
@@ -288,7 +376,80 @@ class PointHistoryItem(pgl.GLGraphicsItem.GLGraphicsItem):
                     sphere_point = sphere_point_set.get_data_point(iPoint)
                     ogl.glVertex3f(*sphere_point.position)
                 ogl.glEnd()
-                
+
+        ogl.glFlush()        
+        self.update()
+
+
+class SphereVoronoiItem(pgl.GLGraphicsItem.GLGraphicsItem):
+    """ Draw Voronoi diagram on the sphere"""
+    def __init__(self,
+                 sphere_point_set: SpherePointSet|None=None,
+                 color=(0, 1, 0)):
+        super().__init__()
+
+        self._sphere_point_set = sphere_point_set
+        self._color = color
+        self._voronoi = None
+        self._tvals = np.linspace(0, 1, num=100)  # for slerp interpolation
+
+    def set_point_data_set(self, sphere_point_set: SpherePointSet):
+        self._sphere_point_set = sphere_point_set
+
+    def _compute_voronoi(self):
+        """Compute the Voronoi diagram from the sphere point set"""
+        if self._sphere_point_set is None or self._sphere_point_set.num_data_points() < 2:
+            self._voronoi = None
+            # self._ridge_vertices = []
+            return
+        
+        # Extract positions from sphere points
+        points = []
+        for i in range(self._sphere_point_set.num_data_points()):
+            sphere_point = self._sphere_point_set.sphere_points[i]
+            points.append(sphere_point.position)
+        
+        points = np.array(points, dtype=np.float32)
+        
+        # Compute Voronoi diagram
+        try:
+            self._voronoi = SphericalVoronoi(points)
+            self._voronoi.sort_vertices_of_regions()  # Ensure vertices are in correct order for plotting
+        except Exception as e:
+            print(f"Error computing Voronoi diagram: {e}")
+            self._voronoi = None
+
+    def paint(self):
+        # Old OpenGL code is deprecated!
+        ogl.glMatrixMode(ogl.GL_MODELVIEW)
+        ogl.glLoadMatrixf(self.modelViewMatrix().data())
+        ogl.glMatrixMode(ogl.GL_PROJECTION)
+        ogl.glLoadMatrixf(self.projectionMatrix().data())
+
+        ogl.glColor3fv(self._color)
+        ogl.glLineWidth(2.0)
+        ogl.glPointSize(5.0)
+
+        self._compute_voronoi() # should compute only when points change...
+
+        # print(f"Voronoi finished")
+        # print(f"Vertices: {len(self._voronoi.vertices)}, Regions: {len(self._voronoi.regions)}")
+        for region in self._voronoi.regions:
+            n = len(region)
+            # print(f"Vertices: {n}, Region: {region}")
+
+            for i in range(n):
+                start = self._voronoi.vertices[region][i]
+                end = self._voronoi.vertices[region][(i + 1) % n]
+                # print(f"Start: {start}, End: {end}")
+
+                result = geometric_slerp(start, end, self._tvals)
+                ogl.glBegin(ogl.GL_POINTS)
+                for v in result:
+                    ogl.glVertex3f(*v)
+                ogl.glEnd() 
+
+        ogl.glFlush()        
         self.update()
 
 
