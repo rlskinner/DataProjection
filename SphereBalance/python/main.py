@@ -26,7 +26,7 @@ def main():
     # Load data set from the specified JSON file 
     ds = SpherePointSet.from_json_file(args.filename)
 
-    balancer_config = SphereBalancerConfig()
+    balancer_config = SphereBalancerConfig(method="constant")
     if args.balancerConfigPath is not None:
         balancer_config = SphereBalancerConfig.from_json_file(args.balancerConfigPath)
     # print("Configured balancer")

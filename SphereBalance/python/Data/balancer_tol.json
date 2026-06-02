@@ -1,3 +1,4 @@
 {
+  "method": "constant"
   "min_displacement_termination": 0.1
 }

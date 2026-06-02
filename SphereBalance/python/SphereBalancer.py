@@ -7,21 +7,15 @@ from PyQt6.QtCore import Qt, QTimer
 
 from SpherePointSet import SpherePointSet, SpherePointSetHistoryModel
 
-# XXX Could I replace SphereBalancerConfig with kwargs?  
-# It would be more flexible, but less self-documenting and less easily serializable to JSON.  
 class SphereBalancerConfig:
-    def __init__(self):
-        self.dict = {
-            "balance_method":               "equalize_fitness",
-            "max_iterations":               100,
-            "min_displacement_termination": 1e-3,
-            "max_displacement":             0.001,
-            "max_displacement_per_step":    0.05,
-            "iteration_displacement_scale": 0.1,
-        }
+    def __init__(self, method=None):
+        # Default values for programmatic construction. JSON input must supply `method`.
+        self.dict = {}
+        method = method if method is not None else "constant"
+        self.setMethod(method)
 
-    def balance_method(self) -> str:
-        return self.dict.get("balance_method")
+    def method(self) -> str:
+        return self.dict.get("method")
     
     def max_iterations(self) -> int:
         return self.dict.get("max_iterations")
@@ -32,9 +26,6 @@ class SphereBalancerConfig:
     def max_displacement_per_step(self) -> float:
         return self.dict.get("max_displacement_per_step")
     
-    def iteration_displacement_scale(self) -> float:
-        return self.dict.get("iteration_displacement_scale")
-
     # JSON serialization method
     def to_dict(self):
         return self.dict
@@ -56,8 +47,46 @@ class SphereBalancerConfig:
     @staticmethod
     def from_dict(data):
         cfg = SphereBalancerConfig()
-        cfg.dict = {**cfg.dict, **data}
+        # Require JSON input to define the method explicitly
+        if "method" not in data:
+            raise ValueError("SphereBalancerConfig.from_dict: JSON input must define 'method'")
+
+        # Call setMethod first so it can initialize dependent defaults
+        cfg.setMethod(data["method"])
+
+        # Apply remaining attributes from JSON (they may override the method-derived defaults)
+        for k, v in data.items():
+            if k == "method":
+                continue
+            cfg.dict[k] = v
+
         return cfg
+
+    def setMethod(self, method: str):
+        # Normalize accepted method names and validate
+        valid = {"constant", "oneOverR", "oneOverRSquared"}
+        if method not in valid:
+            raise ValueError(f"Invalid method '{method}'. Valid methods: {sorted(valid)}")
+
+        # Store the method
+        self.dict["method"] = method
+
+        # Initialize dependent defaults based on the method
+        if method == "constant":
+            # gentler scaling, larger per-step moves allowed
+            self.dict["min_displacement_termination"] = 1e-3
+            self.dict["max_displacement_per_step"] = 0.05
+            self.dict["max_iterations"] = 100   # unused
+        elif method == "oneOverR":
+            # stronger attraction for close pairs -> smaller steps and tighter termination
+            self.dict["min_displacement_termination"] = 1e-4
+            self.dict["max_displacement_per_step"] = 0.02
+            self.dict["max_iterations"] = 100   # unused
+        elif method == "oneOverRSquared":
+            # very strong attraction for close pairs -> very small steps
+            self.dict["min_displacement_termination"] = 1e-5
+            self.dict["max_displacement_per_step"] = 0.01
+            self.dict["max_iterations"] = 100   # unused
     
     # Method to save config to JSON string
     def to_json(self):
@@ -129,23 +158,24 @@ class SphereBalancer:
 
         # Find the maximum displacement and compute a scale to meet the restrictions
         max_displacement = 0.0
-        scale = self._config.iteration_displacement_scale() # default scale per iteration
         for i in range(self._sphere_point_set.num_data_points()):
-            displacement = self._sum_point_displacements[i] * scale
-            max_displacement = max(max_displacement, np.linalg.norm(displacement))  
+            max_displacement = max(max_displacement, np.linalg.norm(self._sum_point_displacements[i]))  
 
-        # If the maximum displacement exceeds the configured maximum, scale down all displacements to meet the max
+        # If the maximum displacement exceeds the configured maximum, 
+        # scale down all displacements to hit the max
+        scale = 0.1 # default scale per iteration
         if max_displacement > self._config.max_displacement_per_step():
-            scale = scale * self._config.max_displacement_per_step() / max_displacement
+            scale *= self._config.max_displacement_per_step() / max_displacement
 
         # Add the scaled displacements and apply to the positions and normalize back to the sphere
         for i in range(self._sphere_point_set.num_data_points()):
             self._sphere_point_set.get_data_point(i).position += scale*self._sum_point_displacements[i]
             self._sphere_point_set.get_data_point(i).position /= np.linalg.norm(self._sphere_point_set.get_data_point(i).position)
-            print(f"new position for point {i}: {self._sphere_point_set.get_data_point(i).position}, ({self._sphere_point_set.get_data_point(i).name})")
+            if i == 0:
+                print(f"new position for point {i}: {self._sphere_point_set.get_data_point(i).position}, ({self._sphere_point_set.get_data_point(i).name})")
         
         self._sphere_point_set.endResetModel()  # finished changing data, notify the model
-        print(f"max displacement: {max_displacement}")
+        print(f"max displacement: {max_displacement}, scale: {scale}")
         return max_displacement > self.min_displacement_termination() 
 
     def find_displacements_to_balance_pair(self, i, j):
@@ -155,9 +185,13 @@ class SphereBalancer:
         # Angle (arc length) between the points -> displacement arc length
         # fitness is ignored for now.  It could be used to scale the arc displacement differently for p_i and p_j
         arc_length = np.arccos(np.clip(np.dot(p_i.position, p_j.position), -1.0, 1.0))
-        arc_displacement = (math.pi - arc_length) / 2
+        arc_displacement_per_point = (math.pi - arc_length) / 2
+
         # print(f"arc_length: {arc_length}")
-        # print(f"arc_displacement: {arc_displacement}")  
+        # print(f"arc_displacement_per_point: {arc_displacement_per_point}")  
+
+        # Incorporate distance affects on repulsion
+        arc_displacement_per_point *= self.calc_arc_distance_scale(arc_length)
 
         # Normal vector p_i x p_j
         p_i_j_normal = np.cross(p_i.position, p_j.position)
@@ -175,8 +209,8 @@ class SphereBalancer:
 
         # The displacement directions are normal vectors,
         # so the displacements are scaled by the arc displacement
-        p_i_displacement = arc_displacement * p_i_displacement_direction
-        p_j_displacement = arc_displacement * p_j_displacement_direction
+        p_i_displacement = arc_displacement_per_point * p_i_displacement_direction
+        p_j_displacement = arc_displacement_per_point * p_j_displacement_direction
         # print(f"p_i_displacement: {p_i_displacement}")
         # print(f"p_j_displacement: {p_j_displacement}")
 
@@ -185,7 +219,7 @@ class SphereBalancer:
         self._sum_point_displacements[j] += p_j_displacement
         
 
-        # # Interesting.  The following was auto-suggested.  
+        # # Interesting.  The following was AI generated:  
         # # Compute the difference in fitness
         # fitness_diff = p_i.fitness - p_j.fitness
 
@@ -207,3 +241,16 @@ class SphereBalancer:
             # # Track maximum movement for convergence check
             # self.max_movement = max(self.max_movement, abs(movement)) # Return False when balancing is complete
         
+    def calc_arc_distance_scale(self, arc_length: float) -> float:
+        """ Compute the correct scale factor for constant, 1/R, and 1/R^2 force equations """
+        if False:
+            # convert radians -> degrees
+            arc_length = np.degrees(arc_length)
+
+        if self._config.method() == "oneOverR":
+            return 1 / arc_length
+        elif self._config.method() == "oneOverRSquared":
+            return 1 / (arc_length * arc_length)
+
+        return 1.0 # constant force isn't reduced by the distance apart
+
