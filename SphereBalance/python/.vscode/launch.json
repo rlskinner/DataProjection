@@ -3,11 +3,11 @@
   "configurations": [
     {
       "name": "Python: Launch main.py",
-      "type": "python",
+      "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/main.py",
       "console": "integratedTerminal",
-      "args": ["Data/9pts-0.json"],
+      "args": ["Data/4pts.json"],
       "justMyCode": false
     }
   ]

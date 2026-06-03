@@ -5,7 +5,7 @@ import OpenGL.GL as ogl
 from PyQt6.QtWidgets import QAbstractItemView, QWidget
 from PyQt6.QtCore import QModelIndex, Qt, QRect, QPoint
 from PyQt6.QtGui import QVector3D
-from scipy.spatial import SphericalVoronoi, geometric_slerp
+from scipy.spatial import SphericalVoronoi, ConvexHull, geometric_slerp
 
 from SpherePointSet import SpherePointSet, SpherePointSetHistoryModel
 
@@ -385,11 +385,14 @@ class SphereVoronoiItem(pgl.GLGraphicsItem.GLGraphicsItem):
     """ Draw Voronoi diagram on the sphere"""
     def __init__(self,
                  sphere_point_set: SpherePointSet|None=None,
-                 color=(0, 1, 0)):
+                 vcolor=(0, 1, 0),
+                 ccolor=(1, 0, 0)
+                 ):
         super().__init__()
 
         self._sphere_point_set = sphere_point_set
-        self._color = color
+        self._voronoi_color = vcolor
+        self._convex_hull_color = ccolor
         self._voronoi = None
         self._tvals = np.linspace(0, 1, num=100)  # for slerp interpolation
 
@@ -398,7 +401,7 @@ class SphereVoronoiItem(pgl.GLGraphicsItem.GLGraphicsItem):
 
     def _compute_voronoi(self):
         """Compute the Voronoi diagram from the sphere point set"""
-        if self._sphere_point_set is None or self._sphere_point_set.num_data_points() < 2:
+        if self._sphere_point_set is None or self._sphere_point_set.num_data_points() < 4:
             self._voronoi = None
             # self._ridge_vertices = []
             return
@@ -415,25 +418,31 @@ class SphereVoronoiItem(pgl.GLGraphicsItem.GLGraphicsItem):
         try:
             self._voronoi = SphericalVoronoi(points)
             self._voronoi.sort_vertices_of_regions()  # Ensure vertices are in correct order for plotting
+            self._convex_hull = ConvexHull(points)
+
         except Exception as e:
             print(f"Error computing Voronoi diagram: {e}")
             self._voronoi = None
 
     def paint(self):
+        # not enough points to compute a Voronoi diagram
+        if self._sphere_point_set is None or self._sphere_point_set.num_data_points() < 4:
+            return
+
         # Old OpenGL code is deprecated!
         ogl.glMatrixMode(ogl.GL_MODELVIEW)
         ogl.glLoadMatrixf(self.modelViewMatrix().data())
         ogl.glMatrixMode(ogl.GL_PROJECTION)
         ogl.glLoadMatrixf(self.projectionMatrix().data())
 
-        ogl.glColor3fv(self._color)
         ogl.glLineWidth(2.0)
         ogl.glPointSize(5.0)
 
         self._compute_voronoi() # should compute only when points change...
-
-        # print(f"Voronoi finished")
         # print(f"Vertices: {len(self._voronoi.vertices)}, Regions: {len(self._voronoi.regions)}")
+
+        # Draw Voronoi region edges 
+        ogl.glColor3fv(self._voronoi_color)
         for region in self._voronoi.regions:
             n = len(region)
             # print(f"Vertices: {n}, Region: {region}")
@@ -448,6 +457,40 @@ class SphereVoronoiItem(pgl.GLGraphicsItem.GLGraphicsItem):
                 for v in result:
                     ogl.glVertex3f(*v)
                 ogl.glEnd() 
+
+        # Draw the Convex Hull on the sphere.  Should look like the Platonic Solid
+
+        # Extract pairs of points sharing a region segment
+        # The simplices of the Convex Hull represent the Delaunay triangles on the sphere
+        try:
+            connected_pairs = set()
+            for simplex in self._convex_hull.simplices:
+                # A Delaunay triangle edge means the two Voronoi cells share a segment
+                edges = [(simplex[0], simplex[1]), 
+                         (simplex[1], simplex[2]),
+                         (simplex[2], simplex[0])]
+                for edge in edges:
+                    connected_pairs.add(tuple(sorted(edge)))
+
+            # normalize the convex hull vertices
+            norm_verts = []
+            for i in range(len(self._convex_hull.points)):
+                v = self._convex_hull.points[i]
+                norm = np.linalg.norm(v)
+                norm_verts.append(v / norm if norm > 0 else v)
+
+            ogl.glColor3fv(self._convex_hull_color)
+            for startIndex, endIndex in sorted(connected_pairs):
+                start = norm_verts[startIndex]
+                end = norm_verts[endIndex]
+                result = geometric_slerp(start, end, self._tvals)
+                ogl.glBegin(ogl.GL_POINTS)
+                for v in result:
+                    ogl.glVertex3f(*v)
+                ogl.glEnd() 
+
+        except Exception as e:
+            print(f"Error drawing Convex Hull: {e}")
 
         ogl.glFlush()        
         self.update()
