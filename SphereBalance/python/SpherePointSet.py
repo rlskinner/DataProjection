@@ -154,6 +154,42 @@ class SpherePointSet(QtCore.QAbstractItemModel):
         points = [SpherePoint.from_dict(point_data) for point_data in data["sphere_points"]]
         return SpherePointSet(points)       
         
+class SpherePointSetGenerator:
+    @staticmethod
+    def generate_point_set(data: dict):
+        if "generator_type" not in data:
+            raise ValueError("Missing 'generator_type'")
+
+        generator_type = data["generator_type"]
+        if generator_type == "random":
+            return SpherePointSetGenerator._generate_random_point_set(data)
+        else:
+            raise ValueError(f"Unknown generator type: {generator_type}")
+
+    @staticmethod
+    def _generate_random_point_set(data: dict):
+        # generate a random point set
+        if "num_points" not in data:
+            raise ValueError("Missing 'num_points' for random generator")
+        num_points = data["num_points"]
+
+        # optional "seed" for reproducibility
+        np.random.seed(42)  # default seed
+        if "seed" in data:
+            np.random.seed(data["seed"])
+
+        points = []
+        for i in range(num_points):
+            while True:
+                position = np.random.rand(3) * 2 - 1  # Random position in [-1, 1] for x, y, z
+                if position.all() != 0 and np.linalg.norm(position) <= 1:  # Ensure the point is within the unit sphere
+                    break
+
+            fitness = np.random.rand()  # Random fitness in [0, 1]
+            point = SpherePoint(position=position, fitness=fitness, name=f"Point {i}")
+            points.append(point)
+
+        return SpherePointSet(points)
 
 class SpherePointSetHistoryModel(QtCore.QAbstractTableModel):
     """A model to track the history of a SpherePointSet over iterations"""

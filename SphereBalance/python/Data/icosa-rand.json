@@ -1,19 +1,4 @@
 {
-  "sphere_points": [
-    { "name": "X", "position": [ 1.0, 0.0, 0.0 ], "fitness": 1.0 },
-    { "name": "Y", "position": [ 0.0,-1.0, 0.0 ], "fitness": 1.0 },
-    { "name": "Z", "position": [ 0.0, 0.0, 1.0 ], "fitness": 1.0 },
-
-    { "name": "A", "position": [ 0.20, 0.70, 0.0 ], "fitness": 1.0 },
-    { "name": "B", "position": [-0.50, 0.50, 0.0 ], "fitness": 1.0 },
-    { "name": "C", "position": [ 0.70, 0.20, 0.0 ], "fitness": 1.0 },
-
-    { "name": "D", "position": [ 0.20, 0.0,-0.70 ], "fitness": 1.0 },
-    { "name": "E", "position": [ 0.50, 0.0, 0.50 ], "fitness": 1.0 },
-    { "name": "F", "position": [ 0.70, 0.0, 0.20 ], "fitness": 1.0 },
-
-    { "name": "G", "position": [ 0.0,-0.20, 0.70 ], "fitness": 1.0 },
-    { "name": "H", "position": [ 0.0, 0.50, 0.50 ], "fitness": 1.0 },
-    { "name": "I", "position": [ 0.0, 0.70, 0.20 ], "fitness": 1.0 }
-  ]
+    "generator_type" : "random",
+    "num_points" : 12
 }
